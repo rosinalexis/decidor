@@ -1,0 +1,152 @@
+<%- include('partials/header') %>
+
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Résultats</p>
+    <h1><%= decision.title %></h1>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn" href="/decisions/<%= decision.id %>/edit">← Modifier la décision</a>
+    <% if (data) { %>
+      <button type="button" class="btn btn-primary" id="export-csv">Exporter en CSV</button>
+    <% } %>
+  </div>
+</section>
+
+<% if (blockers.length) { %>
+  <section class="panel">
+    <div class="flash flash-error" role="alert">
+      <strong>Impossible de calculer les résultats :</strong>
+      <ul>
+        <% blockers.forEach((b) => { %><li><%= b %></li><% }) %>
+      </ul>
+    </div>
+    <a class="btn btn-primary" href="/decisions/<%= decision.id %>/edit">Compléter la décision</a>
+  </section>
+<% } else { %>
+
+  <div class="tabs" role="tablist" aria-label="Méthode de calcul">
+    <% ['wsm', 'wpm', 'ahp'].forEach((key, i) => { %>
+      <button role="tab" id="tab-<%= key %>" class="tab" aria-controls="pane-<%= key %>"
+              aria-selected="<%= i === 0 ? 'true' : 'false' %>" data-method="<%= key %>">
+        <%= data[key].method %>
+      </button>
+    <% }) %>
+  </div>
+
+  <% ['wsm', 'wpm', 'ahp'].forEach((key, i) => { const m = data[key]; %>
+    <section id="pane-<%= key %>" class="tab-pane" role="tabpanel" aria-labelledby="tab-<%= key %>" <%= i !== 0 ? 'hidden' : '' %>>
+
+      <% if (!m.available) { %>
+        <div class="flash flash-error" role="alert"><%= m.reason %></div>
+      <% } else { %>
+
+        <% if (key === 'ahp') { %>
+          <div class="consistency-box">
+            <% if (m.meta.consistency.criteria) { %>
+              <% const cr = m.meta.consistency.criteria.cr; %>
+              <span class="badge <%= cr < 0.1 ? 'badge-ok' : 'badge-ko' %>">
+                Cohérence des critères : CR = <span class="mono"><%= (cr * 100).toFixed(1) %>%</span>
+                <%= cr < 0.1 ? '✓ cohérent' : '✗ incohérent (> 10%) — revois tes comparaisons' %>
+              </span>
+            <% } %>
+            <details class="consistency-details">
+              <summary>Cohérence par critère (<%= m.meta.consistency.alternatives.length %> matrices)</summary>
+              <ul>
+                <% m.meta.consistency.alternatives.forEach((c) => { %>
+                  <li>
+                    <%= c.criterionName %> :
+                    <span class="badge badge-small <%= c.cr < 0.1 ? 'badge-ok' : 'badge-ko' %>">CR = <span class="mono"><%= (c.cr * 100).toFixed(1) %>%</span></span>
+                    <% if (!c.complete) { %><span class="hint">(matrice incomplète)</span><% } %>
+                  </li>
+                <% }) %>
+              </ul>
+            </details>
+            <% if (m.meta.warning) { %><p class="hint"><%= m.meta.warning %></p><% } %>
+          </div>
+        <% } %>
+
+        <!-- 1. Classement -->
+        <div class="panel">
+          <h2>Classement</h2>
+          <ol class="ranking">
+            <% m.ranking.forEach((r) => { %>
+              <li class="ranking-row <%= r.rank === 1 ? 'winner' : '' %>">
+                <span class="rank mono"><%= r.rank %></span>
+                <span class="ranking-name">
+                  <%= r.name %>
+                  <% if (r.rank === 1) { %><span class="badge badge-winner">★ En tête</span><% } %>
+                </span>
+                <span class="beam" aria-hidden="true">
+                  <span class="beam-fill" style="width: <%= Math.max(2, Math.min(100, r.score)) %>%"></span>
+                </span>
+                <span class="ranking-score mono"><%= r.score.toFixed(1) %><span class="score-max">/100</span></span>
+              </li>
+            <% }) %>
+          </ol>
+        </div>
+
+        <!-- 4. Recommandation -->
+        <div class="panel reco-panel">
+          <h2>Recommandation</h2>
+          <p class="reco-text"><%= m.recommendation %></p>
+        </div>
+
+        <!-- 3. Graphiques -->
+        <div class="charts-grid">
+          <div class="panel chart-panel">
+            <h2>Scores finaux</h2>
+            <div class="chart-holder"><canvas id="chart-bar-<%= key %>"></canvas></div>
+          </div>
+          <div class="panel chart-panel">
+            <h2>Profils par critère</h2>
+            <div class="chart-holder"><canvas id="chart-radar-<%= key %>"></canvas></div>
+          </div>
+        </div>
+
+        <!-- 2. Matrice de décision -->
+        <div class="panel">
+          <h2>Matrice de décision <span class="hint">— valeur brute, puis note <%= key === 'ahp' ? 'de priorité (%)' : 'normalisée (0-100)' %></span></h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Alternative</th>
+                  <% m.matrix.leaves.forEach((l) => { %>
+                    <th scope="col">
+                      <%= l.name %><% if (l.unit) { %> <span class="hint">(<%= l.unit %>)</span><% } %>
+                      <span class="hint th-sub"><%= l.isBeneficial ? '↑' : '↓' %> · poids <span class="mono"><%= (l.weight * 100).toFixed(1) %>%</span></span>
+                    </th>
+                  <% }) %>
+                </tr>
+              </thead>
+              <tbody>
+                <% m.matrix.rows.forEach((row) => { %>
+                  <tr>
+                    <th scope="row"><%= row.altName %></th>
+                    <% row.cells.forEach((cell) => { %>
+                      <td>
+                        <span class="mono"><%= cell.raw !== null ? cell.raw : '—' %></span>
+                        <span class="norm-cell mono"><%= cell.norm.toFixed(1) %></span>
+                      </td>
+                    <% }) %>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      <% } %>
+    </section>
+  <% }) %>
+
+  <script src="/vendor/chart.umd.js"></script>
+  <script>
+    // Données pré-calculées côté serveur pour les 3 méthodes (bascule sans rechargement)
+    window.decisionData = <%- JSON.stringify(data).replace(/</g, '\\u003c') %>;
+    window.decisionTitle = <%- JSON.stringify(decision.title).replace(/</g, '\\u003c') %>;
+  </script>
+<% } %>
+
+<%- include('partials/footer') %>

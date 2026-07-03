@@ -1,0 +1,23 @@
+<%- include('partials/header') %>
+
+<section class="auth-card">
+  <p class="eyebrow">Décidor</p>
+  <h1>Reprendre la pesée</h1>
+  <p class="lead">Connecte-toi pour retrouver tes décisions.</p>
+
+  <form action="/login" method="post" class="stack">
+    <label>
+      Adresse e-mail
+      <input type="email" name="email" required autocomplete="email" autofocus>
+    </label>
+    <label>
+      Mot de passe
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="btn btn-primary">Se connecter</button>
+  </form>
+
+  <p class="auth-switch">Pas encore de compte ? <a href="/register">Inscris-toi</a>.</p>
+</section>
+
+<%- include('partials/footer') %>

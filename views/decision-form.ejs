@@ -1,0 +1,272 @@
+<%
+// Helpers locaux à la vue
+function saatyStr(v) {
+  if (v === undefined || v === null) return '';
+  const n = Number(v);
+  if (n >= 0.999) return String(Math.round(n));
+  return '1/' + Math.round(1 / n);
+}
+const SAATY_OPTIONS = ['9','8','7','6','5','4','3','2','1','1/2','1/3','1/4','1/5','1/6','1/7','1/8','1/9'];
+%>
+<%- include('partials/header') %>
+
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Modélisation</p>
+    <h1><%= decision.title %></h1>
+    <% if (decision.description) { %><p class="lead"><%= decision.description %></p><% } %>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-primary" href="/decisions/<%= decision.id %>/results">Voir les résultats →</a>
+  </div>
+</section>
+
+<nav class="section-nav" aria-label="Sections de la page">
+  <a href="#infos">Infos</a>
+  <a href="#alternatives">Alternatives (<%= alternatives.length %>)</a>
+  <a href="#criteres">Critères (<%= criteria.length %>)</a>
+  <a href="#evaluations">Évaluations</a>
+  <a href="#ahp">Mode AHP</a>
+</nav>
+
+<!-- ============================ INFOS ============================ -->
+<section class="panel" id="infos">
+  <h2>Informations</h2>
+  <form action="/decisions/<%= decision.id %>" method="post" class="form-row">
+    <label class="grow">Titre <input type="text" name="title" value="<%= decision.title %>" required></label>
+    <label class="grow">Description <input type="text" name="description" value="<%= decision.description || '' %>"></label>
+    <button type="submit" class="btn">Enregistrer</button>
+  </form>
+</section>
+
+<!-- ======================== ALTERNATIVES ========================= -->
+<section class="panel" id="alternatives">
+  <h2>Alternatives <span class="hint">— les options entre lesquelles tu hésites</span></h2>
+  <% if (alternatives.length) { %>
+    <ul class="pill-list">
+      <% alternatives.forEach((a) => { %>
+        <li class="pill">
+          <span><strong><%= a.name %></strong><% if (a.description) { %> — <%= a.description %><% } %></span>
+          <form action="/decisions/<%= decision.id %>/alternatives/<%= a.id %>/delete" method="post" class="inline-form"
+                onsubmit="return confirm('Supprimer cette alternative ?');">
+            <button type="submit" class="btn btn-small btn-danger" aria-label="Supprimer <%= a.name %>">✕</button>
+          </form>
+        </li>
+      <% }) %>
+    </ul>
+  <% } else { %>
+    <p class="hint">Aucune alternative pour l'instant. Il en faut au moins 2 pour comparer.</p>
+  <% } %>
+  <form action="/decisions/<%= decision.id %>/alternatives" method="post" class="form-row">
+    <label class="grow">Nom <input type="text" name="name" required placeholder="Ex : Lisbonne"></label>
+    <label class="grow">Description <input type="text" name="description" placeholder="(optionnelle)"></label>
+    <button type="submit" class="btn btn-primary">Ajouter</button>
+  </form>
+</section>
+
+<!-- ========================== CRITÈRES =========================== -->
+<section class="panel" id="criteres">
+  <h2>Arbre des critères <span class="hint">— le poids de chaque critère est relatif à ses frères (somme = 1)</span></h2>
+
+  <% if (weightWarnings.length) { %>
+    <div class="flash flash-error" role="alert">
+      <strong>Poids déséquilibrés :</strong>
+      <ul>
+        <% weightWarnings.forEach((w) => { %>
+          <li>« <%= w.parentName %> » : la somme fait <span class="mono"><%= (w.sum * 100).toFixed(1) %>%</span> au lieu de 100% (<%= w.names.join(', ') %>).</li>
+        <% }) %>
+      </ul>
+    </div>
+  <% } %>
+
+  <% if (tree.length) { %>
+    <ul class="criteria-tree criteria-tree-root">
+      <% tree.forEach((node) => { %>
+        <%- include('partials/criterion-node', { node, decision }) %>
+      <% }) %>
+    </ul>
+  <% } else { %>
+    <p class="hint">Aucun critère. Commence par ajouter un critère racine ci-dessous.</p>
+  <% } %>
+
+  <details class="popover popover-static">
+    <summary class="btn btn-primary">+ Critère racine</summary>
+    <form action="/decisions/<%= decision.id %>/criteria" method="post" class="stack popover-body">
+      <label>Nom <input type="text" name="name" required placeholder="Ex : Coût de la vie"></label>
+      <label>Description <input type="text" name="description"></label>
+      <label>Poids relatif (0-1) <input type="number" name="weight" value="0.5" min="0" max="1" step="0.01" required class="mono"></label>
+      <label>Type
+        <select name="type">
+          <option value="quantitative">Quantitatif (valeur numérique)</option>
+          <option value="qualitative">Qualitatif (note 0-10)</option>
+        </select>
+      </label>
+      <label>Unité <input type="text" name="unit" placeholder="€, km, étoiles…"></label>
+      <label>Sens
+        <select name="isBeneficial">
+          <option value="1">Bénéfique (plus c'est haut, mieux c'est)</option>
+          <option value="0">Coût (plus c'est bas, mieux c'est)</option>
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary">Ajouter le critère</button>
+    </form>
+  </details>
+</section>
+
+<!-- ========================= ÉVALUATIONS ========================= -->
+<section class="panel" id="evaluations">
+  <h2>Évaluations <span class="hint">— pour WSM et WPM : une valeur par critère feuille × alternative</span></h2>
+  <% if (!leaves.length || alternatives.length < 2) { %>
+    <p class="hint">Ajoute au moins un critère et deux alternatives pour remplir la grille.</p>
+  <% } else { %>
+    <form action="/decisions/<%= decision.id %>/evaluations" method="post">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Critère</th>
+              <% alternatives.forEach((a) => { %><th scope="col"><%= a.name %></th><% }) %>
+            </tr>
+          </thead>
+          <tbody>
+            <% leaves.forEach((leaf) => { %>
+              <tr>
+                <th scope="row">
+                  <%= leaf.name %>
+                  <span class="hint"><%= leaf.isBeneficial ? '↑' : '↓' %><% if (leaf.unit) { %> · <%= leaf.unit %><% } %></span>
+                </th>
+                <% alternatives.forEach((a) => { %>
+                  <% const val = evalMap[`${leaf.id}:${a.id}`]; %>
+                  <td>
+                    <% if (leaf.type === 'qualitative') { %>
+                      <div class="slider-cell">
+                        <input type="range" name="eval_<%= leaf.id %>_<%= a.id %>" min="0" max="10" step="1"
+                               value="<%= val !== undefined ? val : 5 %>" data-output="out_<%= leaf.id %>_<%= a.id %>"
+                               aria-label="<%= leaf.name %> pour <%= a.name %>">
+                        <output id="out_<%= leaf.id %>_<%= a.id %>" class="mono"><%= val !== undefined ? val : 5 %></output>
+                      </div>
+                    <% } else { %>
+                      <input type="number" name="eval_<%= leaf.id %>_<%= a.id %>" step="any" class="mono num-input"
+                             value="<%= val !== undefined ? val : '' %>" required
+                             aria-label="<%= leaf.name %> pour <%= a.name %>">
+                    <% } %>
+                  </td>
+                <% }) %>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <button type="submit" class="btn btn-primary">Enregistrer les évaluations</button>
+    </form>
+  <% } %>
+</section>
+
+<!-- =========================== MODE AHP ========================== -->
+<section class="panel" id="ahp">
+  <h2>Mode AHP <span class="hint">— comparaisons par paires (échelle de Saaty : 1 = égal … 9 = extrêmement plus important)</span></h2>
+  <p class="hint">Renseigne le triangle supérieur : la valeur réciproque se remplit automatiquement. Ex : « A vs B = 3 » ⇒ « B vs A = 1/3 ».</p>
+
+  <%
+  // Rend une matrice AHP (items = critères racines ou alternatives)
+  function renderMatrixKey(matrixType, criterionId) {
+    return matrixType === 'criteria' ? 'criteria' : 'alt_' + criterionId;
+  }
+  %>
+  <%- /* --- Matrice des critères racines --- */ '' %>
+  <% if (roots.length >= 2) { %>
+    <details class="matrix-block" open>
+      <summary><h3>Matrice des critères racines</h3></summary>
+      <form action="/decisions/<%= decision.id %>/ahp" method="post">
+        <input type="hidden" name="matrixType" value="criteria">
+        <div class="table-scroll">
+          <table class="data-table matrix-table">
+            <thead>
+              <tr><th></th><% roots.forEach((c) => { %><th scope="col"><%= c.name %></th><% }) %></tr>
+            </thead>
+            <tbody>
+              <% roots.forEach((rowItem, i) => { %>
+                <tr>
+                  <th scope="row"><%= rowItem.name %></th>
+                  <% roots.forEach((colItem, j) => { %>
+                    <td>
+                      <% if (i === j) { %>
+                        <span class="mono diag">1</span>
+                      <% } else if (i < j) { %>
+                        <% const stored = pairMap[`criteria:${rowItem.id}:${colItem.id}`]; %>
+                        <select name="pair_<%= rowItem.id %>_<%= colItem.id %>" class="saaty-select mono"
+                                data-mirror="mirror_criteria_<%= colItem.id %>_<%= rowItem.id %>"
+                                aria-label="<%= rowItem.name %> par rapport à <%= colItem.name %>">
+                          <% SAATY_OPTIONS.forEach((opt) => { %>
+                            <option value="<%= opt %>" <%= saatyStr(stored) === opt ? 'selected' : (stored === undefined && opt === '1' ? 'selected' : '') %>><%= opt %></option>
+                          <% }) %>
+                        </select>
+                      <% } else { %>
+                        <% const stored = pairMap[`criteria:${colItem.id}:${rowItem.id}`]; %>
+                        <span class="mono mirror" id="mirror_criteria_<%= rowItem.id %>_<%= colItem.id %>"><%= stored !== undefined ? saatyStr(1 / stored) : '1' %></span>
+                      <% } %>
+                    </td>
+                  <% }) %>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+        <button type="submit" class="btn btn-primary">Enregistrer cette matrice</button>
+      </form>
+    </details>
+  <% } else { %>
+    <p class="hint">Il faut au moins 2 critères racines pour comparer les critères entre eux<% if (roots.length === 1) { %> (avec un seul critère racine, son poids AHP vaut 1)<% } %>.</p>
+  <% } %>
+
+  <%- /* --- Une matrice d'alternatives par critère feuille --- */ '' %>
+  <% if (alternatives.length >= 2 && leaves.length) { %>
+    <% leaves.forEach((leaf) => { %>
+      <details class="matrix-block">
+        <summary><h3>Alternatives sur « <%= leaf.name %> »</h3></summary>
+        <form action="/decisions/<%= decision.id %>/ahp" method="post">
+          <input type="hidden" name="matrixType" value="alternative">
+          <input type="hidden" name="criterionId" value="<%= leaf.id %>">
+          <div class="table-scroll">
+            <table class="data-table matrix-table">
+              <thead>
+                <tr><th></th><% alternatives.forEach((a) => { %><th scope="col"><%= a.name %></th><% }) %></tr>
+              </thead>
+              <tbody>
+                <% alternatives.forEach((rowItem, i) => { %>
+                  <tr>
+                    <th scope="row"><%= rowItem.name %></th>
+                    <% alternatives.forEach((colItem, j) => { %>
+                      <td>
+                        <% if (i === j) { %>
+                          <span class="mono diag">1</span>
+                        <% } else if (i < j) { %>
+                          <% const stored = pairMap[`alt_${leaf.id}:${rowItem.id}:${colItem.id}`]; %>
+                          <select name="pair_<%= rowItem.id %>_<%= colItem.id %>" class="saaty-select mono"
+                                  data-mirror="mirror_alt<%= leaf.id %>_<%= colItem.id %>_<%= rowItem.id %>"
+                                  aria-label="<%= rowItem.name %> par rapport à <%= colItem.name %> sur <%= leaf.name %>">
+                            <% SAATY_OPTIONS.forEach((opt) => { %>
+                              <option value="<%= opt %>" <%= saatyStr(stored) === opt ? 'selected' : (stored === undefined && opt === '1' ? 'selected' : '') %>><%= opt %></option>
+                            <% }) %>
+                          </select>
+                        <% } else { %>
+                          <% const stored = pairMap[`alt_${leaf.id}:${colItem.id}:${rowItem.id}`]; %>
+                          <span class="mono mirror" id="mirror_alt<%= leaf.id %>_<%= rowItem.id %>_<%= colItem.id %>"><%= stored !== undefined ? saatyStr(1 / stored) : '1' %></span>
+                        <% } %>
+                      </td>
+                    <% }) %>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+          <button type="submit" class="btn btn-primary">Enregistrer cette matrice</button>
+        </form>
+      </details>
+    <% }) %>
+  <% } else { %>
+    <p class="hint">Ajoute au moins 2 alternatives et 1 critère pour saisir les matrices d'alternatives.</p>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

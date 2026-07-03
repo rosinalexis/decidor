@@ -1,0 +1,73 @@
+<li class="criterion-node">
+  <div class="criterion-row">
+    <div class="criterion-main">
+      <span class="criterion-name"><%= node.name %></span>
+      <span class="criterion-meta">
+        <span class="chip chip-weight mono"><%= (Number(node.weight) * 100).toFixed(0) %>%</span>
+        <span class="chip"><%= node.type === 'qualitative' ? 'Qualitatif (0-10)' : 'Quantitatif' %></span>
+        <% if (node.unit) { %><span class="chip mono"><%= node.unit %></span><% } %>
+        <span class="chip <%= node.isBeneficial ? 'chip-benefit' : 'chip-cost' %>">
+          <%= node.isBeneficial ? '↑ Bénéfique' : '↓ Coût' %>
+        </span>
+        <% if (node.children.length) { %><span class="chip"><%= node.children.length %> sous-critère<%= node.children.length > 1 ? 's' : '' %></span><% } %>
+      </span>
+    </div>
+    <div class="criterion-actions">
+      <details class="popover">
+        <summary class="btn btn-small">Modifier</summary>
+        <form action="/decisions/<%= decision.id %>/criteria/<%= node.id %>" method="post" class="stack popover-body">
+          <label>Nom <input type="text" name="name" value="<%= node.name %>" required></label>
+          <label>Description <input type="text" name="description" value="<%= node.description || '' %>"></label>
+          <label>Poids relatif (0-1) <input type="number" name="weight" value="<%= node.weight %>" min="0" max="1" step="0.01" required class="mono"></label>
+          <label>Type
+            <select name="type">
+              <option value="quantitative" <%= node.type === 'quantitative' ? 'selected' : '' %>>Quantitatif</option>
+              <option value="qualitative" <%= node.type === 'qualitative' ? 'selected' : '' %>>Qualitatif (0-10)</option>
+            </select>
+          </label>
+          <label>Unité <input type="text" name="unit" value="<%= node.unit || '' %>" placeholder="€, km, étoiles…"></label>
+          <label>Sens
+            <select name="isBeneficial">
+              <option value="1" <%= node.isBeneficial ? 'selected' : '' %>>Bénéfique (plus c'est haut, mieux c'est)</option>
+              <option value="0" <%= !node.isBeneficial ? 'selected' : '' %>>Coût (plus c'est bas, mieux c'est)</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-small btn-primary">Enregistrer</button>
+        </form>
+      </details>
+      <details class="popover">
+        <summary class="btn btn-small">+ Sous-critère</summary>
+        <form action="/decisions/<%= decision.id %>/criteria" method="post" class="stack popover-body">
+          <input type="hidden" name="parentId" value="<%= node.id %>">
+          <label>Nom <input type="text" name="name" required></label>
+          <label>Poids relatif (0-1) <input type="number" name="weight" value="0.5" min="0" max="1" step="0.01" required class="mono"></label>
+          <label>Type
+            <select name="type">
+              <option value="quantitative">Quantitatif</option>
+              <option value="qualitative">Qualitatif (0-10)</option>
+            </select>
+          </label>
+          <label>Unité <input type="text" name="unit" placeholder="€, km, étoiles…"></label>
+          <label>Sens
+            <select name="isBeneficial">
+              <option value="1">Bénéfique</option>
+              <option value="0">Coût</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-small btn-primary">Ajouter</button>
+        </form>
+      </details>
+      <form action="/decisions/<%= decision.id %>/criteria/<%= node.id %>/delete" method="post" class="inline-form"
+            onsubmit="return confirm('Supprimer ce critère et tous ses sous-critères ?');">
+        <button type="submit" class="btn btn-small btn-danger" aria-label="Supprimer <%= node.name %>">✕</button>
+      </form>
+    </div>
+  </div>
+  <% if (node.children.length) { %>
+    <ul class="criteria-tree">
+      <% node.children.forEach((child) => { %>
+        <%- include('criterion-node', { node: child, decision }) %>
+      <% }) %>
+    </ul>
+  <% } %>
+</li>

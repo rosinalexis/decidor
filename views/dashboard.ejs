@@ -1,0 +1,55 @@
+<%- include('partials/header') %>
+
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Tableau de bord</p>
+    <h1>Mes décisions</h1>
+  </div>
+</section>
+
+<section class="panel" id="nouvelle-decision">
+  <h2>Nouvelle décision</h2>
+  <form action="/decisions" method="post" class="form-row">
+    <label class="grow">
+      Titre
+      <input type="text" name="title" required placeholder="Ex : Choisir ma prochaine destination" maxlength="255">
+    </label>
+    <label class="grow">
+      Description <span class="hint">(optionnelle)</span>
+      <input type="text" name="description" placeholder="Le contexte du choix, en une phrase">
+    </label>
+    <button type="submit" class="btn btn-primary">Créer</button>
+  </form>
+</section>
+
+<% if (decisions.length === 0) { %>
+  <section class="empty-state">
+    <p class="empty-glyph" aria-hidden="true">⚖</p>
+    <h2>Rien sur la balance pour l'instant</h2>
+    <p>Crée ta première décision ci-dessus : donne-lui un titre, ajoute des critères pondérés et des alternatives, puis laisse les trois méthodes départager.</p>
+  </section>
+<% } else { %>
+  <section class="cards-grid">
+    <% decisions.forEach((d) => { %>
+      <article class="card decision-card">
+        <h3><a href="/decisions/<%= d.id %>/edit"><%= d.title %></a></h3>
+        <% if (d.description) { %><p class="card-desc"><%= d.description %></p><% } %>
+        <p class="card-meta">
+          <span class="mono"><%= d.Criteria.length %></span> critère<%= d.Criteria.length > 1 ? 's' : '' %> ·
+          <span class="mono"><%= d.Alternatives.length %></span> alternative<%= d.Alternatives.length > 1 ? 's' : '' %><br>
+          Créée le <%= new Date(d.createdAt).toLocaleDateString('fr-FR') %>
+        </p>
+        <div class="card-actions">
+          <a class="btn btn-small" href="/decisions/<%= d.id %>/edit">Modéliser</a>
+          <a class="btn btn-small btn-primary" href="/decisions/<%= d.id %>/results">Résultats</a>
+          <form action="/decisions/<%= d.id %>/delete" method="post" class="inline-form"
+                onsubmit="return confirm('Supprimer définitivement « <%= d.title.replace(/'/g, '\\\'') %> » ?');">
+            <button type="submit" class="btn btn-small btn-danger">Supprimer</button>
+          </form>
+        </div>
+      </article>
+    <% }) %>
+  </section>
+<% } %>
+
+<%- include('partials/footer') %>

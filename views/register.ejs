@@ -1,0 +1,27 @@
+<%- include('partials/header') %>
+
+<section class="auth-card">
+  <p class="eyebrow">Décidor</p>
+  <h1>Peser ce qui compte</h1>
+  <p class="lead">Crée un compte pour modéliser tes choix : critères pondérés, alternatives, et trois méthodes scientifiques (WSM, WPM, AHP) pour trancher.</p>
+
+  <form action="/register" method="post" class="stack">
+    <label>
+      Adresse e-mail
+      <input type="email" name="email" required autocomplete="email" autofocus>
+    </label>
+    <label>
+      Mot de passe <span class="hint">(8 caractères minimum)</span>
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
+    </label>
+    <label>
+      Confirme le mot de passe
+      <input type="password" name="passwordConfirm" required minlength="8" autocomplete="new-password">
+    </label>
+    <button type="submit" class="btn btn-primary">Créer mon compte</button>
+  </form>
+
+  <p class="auth-switch">Déjà inscrit ? <a href="/login">Connecte-toi</a>.</p>
+</section>
+
+<%- include('partials/footer') %>
